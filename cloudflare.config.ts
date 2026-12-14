@@ -1,12 +1,21 @@
-import { defineConfig } from 'cf/config'
-import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
+import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig({
-  worker: {
-    name: 'warehouse-dashboard',
-    compatibilityDate: '2026-12-01',
-    entrypoint,
-    observability: { enabled: true },
-    assets: { notFoundHandling: 'single-page-application' },
-  },
-})
+	worker: {
+		name: "vite-react-shadcn-demo",
+		compatibilityDate: "2026-12-01",
+		entrypoint: "worker/index.ts",
+		env: {
+			DB: bindings.d1({ name: "sklad-db", id: "a6db591f-6af3-424e-aed6-4e5d765c365f" }),
+			ASSETS: bindings.assets(),
+			APP_PASSWORD: bindings.secret(),
+		},
+		observability: {
+			enabled: true,
+		},
+		assets: {
+			notFoundHandling: "single-page-application",
+			runWorkerFirst: true,
+		},
+	},
+});

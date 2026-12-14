@@ -1,86 +1,84 @@
-# Склад магазина — dashboard
+# Склад электротоваров
 
-Дашборд склада на Vite + React 19 + shadcn/ui + Tailwind CSS v4 + [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/).
+Dashboard склада магазина: кабель, автоматы, розетки, выключатели, лампы, расходники.
 
-Что умеет:
+React, shadcn/ui и Vite, API на Cloudflare Workers, база Cloudflare D1.
 
-- показатели склада: количество позиций, единиц товара, стоимость остатков, сколько товаров заканчивается;
-- таблица товаров с поиском, фильтром по категории и фильтром «только проблемные»;
-- приход и списание по одной единице (кнопки `+` / `−`), удаление товара;
-- форма прихода нового товара с проверкой полей.
+## Возможности
 
-## Команды
-
-```sh
-npm install
-npm run dev       # локальная разработка (Vite + workerd)
-npm run build     # проверка типов и сборка
-npm run preview   # предпросмотр сборки в runtime Workers
-npm run deploy    # деплой через cf CLI
-```
+- Сводка: число позиций, заканчивающиеся товары, стоимость склада
+- Остатки с картинками, поиском и фильтром по категориям
+- Приход, расход и пересчёт; списать больше остатка нельзя
+- История операций с именем сотрудника
+- Вход по паролю
 
 ## Дерево компонентов
 
-```
-App                                  — состояние: products, filters
-└── DashboardLayout (children)       — шапка страницы + контент
-    ├── [actions] Badge
-    ├── StatsGrid                    — считает показатели из products
-    │   └── StatCard ×4 (children)   — подпись + значение через children
-    ├── Section «Товары на складе» (children)
-    │   ├── Filters                  — контролируемый: value + onChange от App
-    │   │   └── Field ×2 (children)
-    │   │       ├── Input (поиск)
-    │   │       └── select (категория)
-    │   └── ProductTable (children)  — шапка таблицы, строки через children
-    │       └── ProductRow ×N
-    │           ├── Button − / Button +
-    │           ├── StockBadge
-    │           │   └── Badge
-    │           └── Button «Удалить»
-    └── Section «Приход нового товара» (children)
-        └── ProductForm              — контролируемая форма со своим state
-            ├── Field ×5 (children)
-            │   ├── Input (название, остаток, минимум, цена)
-            │   └── select (категория)
-            └── Button «Добавить товар»
+```text
+main.tsx
+└── App                         состояние всего dashboard
+    ├── Header                  children: кнопки «+ Новый товар» и «Выйти»
+    ├── StatsCards
+    │   └── StatCard ×3         children: число
+    │       └── Card → CardHeader → CardDescription, CardTitle
+    ├── Button ×2               вкладки «Остатки» и «История»
+    ├── Filters                 Input, select, checkbox
+    ├── ProductRow ×N           в useState: остаток (число) и подпись (строка)
+    │   ├── Badge               «мало»
+    │   └── Button ×3           «−1», «+1», «+2»
+    ├── HistoryList
+    │   └── Card → CardHeader → CardTitle, CardContent
+    │       └── HistoryRow ×N
+    ├── MovementForm            окно операции
+    │   └── FormDialog          children: Field ×2 → Input
+    └── ProductForm             окно товара
+        └── FormDialog          children: Field ×6 → Input, select
 ```
 
 ## Контролируемые компоненты
 
-- **ProductForm** — каждое поле получает `value` из `useState` формы и меняет его через `onChange`. Ввод проверяется функцией `validate`, ошибки показываются после первой отправки, после добавления форма очищается.
-- **Filters** — собственного состояния нет. Значения фильтров хранит `App` и передаёт их вниз через `value` / `onChange` (подъём состояния).
+Значения полей хранятся в состоянии React и передаются в `value` или `checked`,
+а изменения приходят через `onChange`:
+
+- `Filters`: значения лежат в `App` и передаются через props
+- `MovementForm` и `ProductForm`: значения лежат в самой форме
 
 ## Компоненты с children
 
-| Компонент | Что передаётся через `children` |
-| --- | --- |
-| `DashboardLayout` | всё содержимое страницы под шапкой |
-| `Section` | содержимое карточки (фильтры + таблица, форма) |
-| `StatCard` | значение показателя (можно передать разметку) |
-| `ProductTable` | строки `ProductRow` |
-| `Field` | любое поле ввода: `Input` или `select` |
+- `Header` получает кнопки
+- `StatCard` получает значение показателя
+- `FormDialog` получает поля формы
+- `Field` получает элемент ввода
+
+## Запуск
+
+Создайте в корне файл `.dev.vars` (в git не попадает):
+
+```text
+APP_PASSWORD="не меньше 16 символов"
+```
+
+```sh
+npm install
+npx cf d1 migrations apply a6db591f-6af3-424e-aed6-4e5d765c365f --local
+npm run dev
+```
+
+## Деплой
+
+```sh
+npm run build
+npx cf deploy --secrets-file .dev.vars
+```
 
 ## Структура
 
-```
-src/
-├── App.tsx
-├── data/products.ts            — тип Product, стартовые данные, getStatus, formatMoney
-├── components/
-│   ├── layout/
-│   │   ├── DashboardLayout.tsx
-│   │   └── Section.tsx
-│   ├── dashboard/
-│   │   ├── StatsGrid.tsx
-│   │   ├── StatCard.tsx
-│   │   ├── Filters.tsx
-│   │   ├── Field.tsx
-│   │   ├── ProductTable.tsx
-│   │   ├── ProductRow.tsx
-│   │   ├── StockBadge.tsx
-│   │   └── ProductForm.tsx
-│   └── ui/                     — компоненты shadcn/ui (button, badge, card, input)
-worker/index.ts                 — Cloudflare Worker (GET /api/hello)
-cloudflare.config.ts            — конфигурация Worker
-```
+- `src/App.tsx` — состояние и сборка страницы
+- `src/components/dashboard.tsx` — части dashboard
+- `src/components/forms.tsx` — окна и формы
+- `src/components/ui` — компоненты shadcn/ui
+- `src/lib/api.ts` — запросы к API
+- `public/products` — картинки товаров
+- `worker/auth.ts` — страница входа и пароль
+- `worker/index.ts` — API
+- `migrations/` — таблицы и начальный список товаров
