@@ -14,6 +14,8 @@ export function ProductRow({ name, category, initialStock, minStock }: ProductRo
   const [stock, setStock] = useState(initialStock)
     // Состояние-строка: подпись о последнем действии
   const [message, setMessage] = useState('')
+  // Ещё одно состояние-строка: время последнего изменения остатка
+  const [updatedAt, setUpdatedAt] = useState('')
 
   function changeStock(delta: number) {
     // Остаток не может быть меньше нуля
@@ -21,6 +23,7 @@ export function ProductRow({ name, category, initialStock, minStock }: ProductRo
     setStock(next)
         const changed = formatNumber(Math.abs(next - stock))
     setMessage(delta > 0 ? `Добавили ${changed}` : `Списали ${changed}`)
+    setUpdatedAt(new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))
     console.log(name, next)
   }
 
@@ -30,6 +33,7 @@ export function ProductRow({ name, category, initialStock, minStock }: ProductRo
         <div className="font-medium">{name}</div>
         <div className="text-xs text-muted-foreground">{category}</div>
                 {message && <div className="text-xs text-blue-600">{message}</div>}
+        {updatedAt && <div className="text-xs text-muted-foreground">Изменено в {updatedAt}</div>}
       </div>
       {stock < minStock && <Badge variant="destructive">мало</Badge>}
       <span className="min-w-12 text-right font-semibold tabular-nums">{stock}</span>
