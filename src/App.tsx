@@ -1,67 +1,112 @@
-import { useState } from 'react'
-import { Badge } from '@/components/ui/badge'
-import { DashboardLayout } from '@/components/layout/DashboardLayout'
-import { Section } from '@/components/layout/Section'
-import { StatsGrid } from '@/components/dashboard/StatsGrid'
-import { Filters, type FiltersValue } from '@/components/dashboard/Filters'
-import { ProductTable } from '@/components/dashboard/ProductTable'
-import { ProductRow } from '@/components/dashboard/ProductRow'
-import { ProductForm } from '@/components/dashboard/ProductForm'
-import { getStatus, initialProducts, type Product } from '@/data/products'
+import { useCallback, useEffect, useState } from 'react'
+import { Filters, Header, HistoryList, StatsCards } from '@/components/dashboard'
+import { MovementForm, ProductForm } from '@/components/forms'
+import { ProductRow } from '@/components/ProductRow'
+import { Button } from '@/components/ui/button'
+import { api, type Movement, type MovementType, type Product } from '@/lib/api'
 
-function App() {
-  const [products, setProducts] = useState<Product[]>(initialProducts)
-  const [filters, setFilters] = useState<FiltersValue>({
-    search: '',
-    category: '',
-    onlyProblems: false,
-  })
+type Dialog =
+  | { kind: 'movement'; type: MovementType; product: Product }
+  | { kind: 'product'; product: Product | null }
+  | null
 
-  const visible = products.filter((p) => {
-    if (filters.search && !p.name.toLowerCase().includes(filters.search.toLowerCase())) return false
-    if (filters.category && p.category !== filters.category) return false
-    if (filters.onlyProblems && getStatus(p) === 'ok') return false
-    return true
-  })
+export default function App() {
+  const [products, setProducts] = useState<Product[]>([])
+  const [movements, setMovements] = useState<Movement[]>([])
+  const [tab, setTab] = useState<'stock' | 'history'>('stock')
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('')
+  const [onlyLow, setOnlyLow] = useState(false)
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  function addProduct(product: Omit<Product, 'id'>) {
-    setProducts((prev) => [...prev, { ...product, id: Date.now() }])
-  }
+  const load = useCallback(async () => {
+    try {
+      const [nextProducts, nextMovements] = await Promise.all([
+        api<Product[]>('/products'),
+        api<Movement[]>('/movements'),
+      ])
+      setProducts(nextProducts)
+      setMovements(nextMovements)
+      setError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-  function changeQty(id: number, delta: number) {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, qty: Math.max(0, p.qty + delta) } : p)),
-    )
-  }
+  useEffect(() => {
+    void load()
+  }, [load])
 
-  function removeProduct(id: number) {
-    setProducts((prev) => prev.filter((p) => p.id !== id))
-  }
+  const categories = [...new Set(products.map((p) => p.category))]
+  const query = search.trim().toLowerCase()
+  const visible = products.filter(
+    (p) =>
+      (!category || p.category === category) &&
+      (!onlyLow || p.low) &&
+      `${p.name} ${p.sku}`.toLowerCase().includes(query),
+  )
+  const close = () => setDialog(null)
 
   return (
-    <DashboardLayout
-      title="Склад магазина"
-      subtitle="Остатки, приход и списание товаров"
-      actions={<Badge variant="outline">Vite + React + shadcn/ui + Cloudflare</Badge>}
-    >
-      <StatsGrid products={products} />
+    <main className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
+      <Header>
+        <Button onClick={() => setDialog({ kind: 'product', product: null })}>+ Новый товар</Button>
+        <Button variant="outline" onClick={() => location.assign('/logout')}>
+          Выйти
+        </Button>
+      </Header>
 
-      <Section title="Товары на складе" description={`Показано ${visible.length} из ${products.length}`}>
-        <div className="space-y-4">
-          <Filters value={filters} onChange={setFilters} />
-          <ProductTable empty={visible.length === 0}>
-            {visible.map((p) => (
-              <ProductRow key={p.id} product={p} onChangeQty={changeQty} onRemove={removeProduct} />
+      <StatsCards products={products} />
+
+      <div className="flex gap-2">
+        <Button variant={tab === 'stock' ? 'default' : 'outline'} onClick={() => setTab('stock')}>
+          Остатки
+        </Button>
+        <Button variant={tab === 'history' ? 'default' : 'outline'} onClick={() => setTab('history')}>
+          История
+        </Button>
+      </div>
+
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {loading && <p className="text-sm text-muted-foreground">Загрузка…</p>}
+
+      {tab === 'stock' && (
+        <>
+          <Filters
+            categories={categories}
+            search={search}
+            category={category}
+            onlyLow={onlyLow}
+            onSearchChange={setSearch}
+            onCategoryChange={setCategory}
+            onOnlyLowChange={setOnlyLow}
+          />
+          <div className="divide-y">
+            {visible.map((product) => (
+              <ProductRow
+                key={product.id}
+                name={product.name}
+                category={product.category}
+                initialStock={product.stock}
+                minStock={product.minQty}
+              />
             ))}
-          </ProductTable>
-        </div>
-      </Section>
+          </div>
+        </>
+      )}
 
-      <Section title="Приход нового товара" description="Все поля формы — контролируемые компоненты">
-        <ProductForm onAdd={addProduct} />
-      </Section>
-    </DashboardLayout>
+      {tab === 'history' && <HistoryList movements={movements} loading={loading} />}
+
+      {dialog?.kind === 'movement' && (
+        <MovementForm product={dialog.product} type={dialog.type} onClose={close} onSaved={load} />
+      )}
+      {dialog?.kind === 'product' && (
+        <ProductForm product={dialog.product} categories={categories} onClose={close} onSaved={load} />
+      )}
+    </main>
   )
 }
-
-export default App
